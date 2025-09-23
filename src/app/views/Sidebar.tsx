@@ -4,7 +4,7 @@ import { CustomFieldAccessTable } from '@/components/customFieldAccessTable/Cust
 import { Box, Stack, Typography } from '@mui/material';
 import { Switch } from '@/components/switch/Switch';
 import { useAppState } from '@/hooks/useAppState';
-import { arraysHaveSameElements } from '@/utils/arrayHaveSameElements';
+import { arraysHaveSameElements } from '@/utils/array';
 import { ProfileLinks } from '@/types/settings';
 
 export const Sidebar = () => {
@@ -61,7 +61,7 @@ export const Sidebar = () => {
           borderBottom: `1px solid ${theme.color.borders.border}`,
         })}
       >
-        <Typography variant="md">Links</Typography>
+        <Typography variant="md">Show links to other settings</Typography>
 
         <Stack direction="row" justifyContent="space-between" p="12px 0px 6px 0px">
           <Typography variant="bodyMd">General profile settings</Typography>

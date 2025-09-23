@@ -18,6 +18,7 @@ export class ClientProfileUpdatesService {
         portalId: requestData.portalId,
         customFields: requestData.customFields,
         changedFields: requestData.changedFields,
+        wasUpdatedByIU: requestData.wasUpdatedByIU,
       },
     });
   }
@@ -32,12 +33,20 @@ export class ClientProfileUpdatesService {
           companyId: {
             in: companyIds,
           },
+          wasUpdatedByIU: false,
+        },
+        orderBy: {
+          createdAt: 'desc',
         },
       });
     } else {
       clientProfileUpdates = await this.prismaClient.clientProfileUpdates.findMany({
         where: {
           portalId: portalId,
+          wasUpdatedByIU: false,
+        },
+        orderBy: {
+          createdAt: 'desc',
         },
       });
     }
@@ -47,13 +56,13 @@ export class ClientProfileUpdatesService {
 
   async getUpdateHistory(customFieldKey: string, clientId: string, lastUpdated: Date): Promise<UpdateHistory[]> {
     return this.prismaClient.$queryRaw`
-      SELECT "changedFields"
+      SELECT "changedFields", "wasUpdatedByIU"
       FROM "ClientProfileUpdates"
       WHERE "clientId" = ${clientId}::uuid
       AND "createdAt" <= ${lastUpdated}
       AND "changedFields" ->> ${customFieldKey} IS NOT NULL
       ORDER BY "createdAt" DESC
-      LIMIT 5;
+      LIMIT 4;
     `;
   }
 }

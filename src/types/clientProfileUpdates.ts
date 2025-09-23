@@ -1,6 +1,10 @@
 import { z } from 'zod';
 
-export const CustomFieldUpdatesSchema = z.record(z.union([z.string(), z.array(z.string())]));
+export const AddressCustomFieldSchema = z.record(z.string(), z.any());
+
+export const CustomFieldUpdatesSchema = z.record(
+  z.union([z.string(), z.array(z.string()), AddressCustomFieldSchema]).nullable(),
+);
 export type CustomFieldUpdates = z.infer<typeof CustomFieldUpdatesSchema>;
 
 export const ClientProfileUpdatesRequestSchema = z.object({
@@ -18,6 +22,7 @@ export const ClientProfileUpdatesSchema = z.object({
   portalId: z.string(),
   customFields: CustomFieldUpdatesSchema,
   changedFields: CustomFieldUpdatesSchema,
+  wasUpdatedByIU: z.boolean().optional(),
 });
 export type ClientProfileUpdates = z.infer<typeof ClientProfileUpdatesSchema>;
 
@@ -35,22 +40,27 @@ export type ClientProfileUpdatesResponse = z.infer<typeof ClientProfileUpdatesRe
 
 export const ParsedClientProfileUpdatesResponseSchema = z.object({
   id: z.string().uuid(),
-  client: z.object({
-    id: z.string().uuid(),
-    name: z.string(),
-    email: z.string(),
-    avatarImageUrl: z.string().nullable(),
-  }),
-  company: z.object({
-    id: z.string().uuid(),
-    name: z.string(),
-    iconImageUrl: z.string().nullable(),
-  }),
+  client: z
+    .object({
+      id: z.string().uuid(),
+      name: z.string(),
+      email: z.string(),
+      avatarImageUrl: z.string().nullable(),
+    })
+    .optional(),
+  company: z
+    .object({
+      id: z.string().uuid(),
+      name: z.string(),
+      iconImageUrl: z.string().nullable(),
+    })
+    .optional(),
   lastUpdated: z.date(),
 });
 export type ParsedClientProfileUpdatesResponse = z.infer<typeof ParsedClientProfileUpdatesResponseSchema>;
 
 export const UpdateHistorySchema = z.object({
   changedFields: CustomFieldUpdatesSchema,
+  wasUpdatedByIU: z.boolean(),
 });
 export type UpdateHistory = z.infer<typeof UpdateHistorySchema>;

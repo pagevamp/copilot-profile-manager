@@ -39,12 +39,23 @@ export async function GET(request: NextRequest) {
     );
     const parsedUpdateHistory = updateHistory.map((update) => {
       const value = update.changedFields[customFieldKey];
-      const options = getSelectedOptions(selectedCustomField, value);
+      const options = getSelectedOptions(selectedCustomField, value || '');
       return {
         type: selectedCustomField.type,
         value: options.length > 0 ? options : value,
+        wasUpdatedByIU: update.wasUpdatedByIU,
       };
     });
+    // If update history contains fewer than 4 items we assume the oldest value to start from empty
+    if (parsedUpdateHistory.length < 4) {
+      if (!parsedUpdateHistory[parsedUpdateHistory.length - 1]?.wasUpdatedByIU) {
+        parsedUpdateHistory.push({
+          type: 'text',
+          value: 'Empty',
+          wasUpdatedByIU: false,
+        });
+      }
+    }
 
     return NextResponse.json(parsedUpdateHistory);
   } catch (error) {

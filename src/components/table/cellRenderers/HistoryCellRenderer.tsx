@@ -4,9 +4,14 @@ import { FiberManualRecord } from '@mui/icons-material';
 import { Box, CircularProgress, Popper, Stack, Typography } from '@mui/material';
 import React, { useState } from 'react';
 
-export const HistoryCellRenderer = ({ value }: { value: { row: any; key: string } }) => {
+export const HistoryCellRenderer = ({
+  value,
+  tableRef,
+}: {
+  value: { row: any; key: string };
+  tableRef: React.RefObject<HTMLDivElement>;
+}) => {
   const appState = useAppState();
-
   const [loading, setLoading] = useState(false);
 
   const [updateHistory, setUpdateHistory] = useState<any>([]);
@@ -63,11 +68,12 @@ export const HistoryCellRenderer = ({ value }: { value: { row: any; key: string 
   const multiSelectAnchorOpen = Boolean(multiSelectAnchor);
   const multiSelectAnchorId = multiSelectAnchorOpen ? 'multiselect-popper' : undefined;
 
+  // There are certain edge cases like with Phone Numbers where null is returned
   if (data.value === null) {
-    return null;
+    data.value = '';
   }
 
-  if (data.type === 'multiSelect') {
+  if (data?.type === 'multiSelect') {
     return (
       <Box position="relative">
         {showDot && (
@@ -86,47 +92,79 @@ export const HistoryCellRenderer = ({ value }: { value: { row: any; key: string 
             &#x2022;
           </Typography>
         )}
-        <Stack
-          direction="row"
-          alignItems="center"
-          sx={{
-            marginTop: '10px',
-          }}
-          columnGap={'2px'}
-        >
+        {data?.value?.[0] ? (
           <Stack
             direction="row"
             alignItems="center"
             sx={{
-              padding: '4px 8px',
-              borderColor: updateColor(data.value[0].color, 0.3),
-              border: '2px solid',
-              backgroundColor: updateColor(data.value[0].color, 0.1),
-              color: data.value[0].color,
-              fontWeight: '600',
-              borderRadius: '35px',
-              width: 'fit-content',
-              minWidth: '40px',
-              columnGap: '6px',
+              marginTop: '10px',
             }}
-            onMouseEnter={handleMouseEnter}
-            onMouseLeave={handleMouseLeave}
+            columnGap={'2px'}
           >
-            <FiberManualRecord fontSize="small" />
+            <Stack
+              direction="row"
+              alignItems="center"
+              sx={{
+                padding: '4px 8px',
+                borderColor: updateColor(data.value[0].color, 0.3),
+                border: '2px solid',
+                backgroundColor: updateColor(data.value[0].color, 0.1),
+                color: data.value[0].color,
+                fontWeight: '600',
+                borderRadius: '35px',
+                width: 'fit-content',
+                minWidth: '40px',
+                columnGap: '6px',
+              }}
+              onMouseEnter={handleMouseEnter}
+              onMouseLeave={handleMouseLeave}
+            >
+              <FiberManualRecord fontSize="small" />
 
-            <Typography variant="bodySm" fontWeight={500}>
-              {data.value ? data.value[0].label : ''}
+              <Typography variant="bodySm" fontWeight={500}>
+                {data.value ? data.value[0].label : ''}
+              </Typography>
+            </Stack>
+
+            <Typography
+              onMouseEnter={handleMouseEnterMultiSelect}
+              onMouseLeave={handleMouseLeaveMultiSelect}
+              variant="bodyMd"
+            >
+              {data.value.length > 1 && `+ ${data.value.length - 1}`}
             </Typography>
           </Stack>
-
-          <Typography onMouseEnter={handleMouseEnterMultiSelect} onMouseLeave={handleMouseLeaveMultiSelect} variant="bodyMd">
-            {data.value.length > 1 && `+ ${data.value.length - 1}`}
-          </Typography>
-        </Stack>
-        <Popper id={id} open={open} anchorEl={anchorEl}>
+        ) : (
+          <></>
+        )}
+        <Popper
+          id={id}
+          open={open}
+          anchorEl={anchorEl}
+          modifiers={[
+            {
+              name: 'preventOverflow',
+              options: {
+                boundary: tableRef.current,
+              },
+            },
+          ]}
+        >
           {loading ? <CircularProgress size={20} color="inherit" /> : <HistoryList updateHistory={updateHistory} />}
         </Popper>
-        <Popper id={multiSelectAnchorId} open={multiSelectAnchorOpen} anchorEl={multiSelectAnchor}>
+        <Popper
+          id={multiSelectAnchorId}
+          open={multiSelectAnchorOpen}
+          anchorEl={multiSelectAnchor}
+          modifiers={[
+            {
+              name: 'preventOverflow',
+              options: {
+                boundary: tableRef.current,
+              },
+            },
+          ]}
+        >
           <Stack
             direction="row"
             sx={(theme) => ({
@@ -139,33 +177,34 @@ export const HistoryCellRenderer = ({ value }: { value: { row: any; key: string 
               columnGap: '10px',
             })}
           >
-            {data.value.map((el: any, key: number) => {
-              if (key === 0) return null;
-              return (
-                <Stack
-                  key={key}
-                  direction="row"
-                  alignItems="center"
-                  sx={{
-                    padding: '4px 8px',
-                    borderColor: updateColor(el.color, 0.3),
-                    border: '2px solid',
-                    backgroundColor: updateColor(el.color, 0.1),
-                    color: el.color,
-                    fontWeight: '600',
-                    borderRadius: '35px',
-                    width: 'fit-content',
-                    minWidth: '40px',
-                  }}
-                >
-                  <FiberManualRecord fontSize="small" />
+            {data?.value &&
+              data?.value?.map((el: any, key: number) => {
+                if (key === 0) return null;
+                return (
+                  <Stack
+                    key={key}
+                    direction="row"
+                    alignItems="center"
+                    sx={{
+                      padding: '4px 8px',
+                      borderColor: updateColor(el.color, 0.3),
+                      border: '2px solid',
+                      backgroundColor: updateColor(el.color, 0.1),
+                      color: el.color,
+                      fontWeight: '600',
+                      borderRadius: '35px',
+                      width: 'fit-content',
+                      minWidth: '40px',
+                    }}
+                  >
+                    <FiberManualRecord fontSize="small" />
 
-                  <Typography variant="bodySm" fontWeight={500}>
-                    {el.label}
-                  </Typography>
-                </Stack>
-              );
-            })}
+                    <Typography variant="bodySm" fontWeight={500}>
+                      {el.label}
+                    </Typography>
+                  </Stack>
+                );
+              })}
           </Stack>
         </Popper>
       </Box>
@@ -191,7 +230,7 @@ export const HistoryCellRenderer = ({ value }: { value: { row: any; key: string 
         </Typography>
       )}
       <Typography variant="bodyMd" onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave}>
-        {data.value}
+        {typeof data?.value === 'object' ? data?.value.fullAddress || '' : data?.value}
       </Typography>
 
       <Popper id={id} open={open} anchorEl={anchorEl}>
@@ -210,56 +249,77 @@ const HistoryList = ({ updateHistory }: { updateHistory: any }) => {
         backgroundColor: theme.color.base.white,
         boxShadow: '0px 8px 24px 0px rgba(0, 0, 0, 0.12)',
         padding: 4,
-        minWidth: '200px',
+        minWidth: '400px',
+        maxWidth: '400px',
       })}
     >
       <Typography variant="sm">Update history</Typography>
       <Stack direction="column" rowGap={1.5}>
         {updateHistory.map((history: any, key: number) => {
-          if (history.type === 'multiSelect') {
+          if (history?.type === 'multiSelect') {
             return (
               <Stack key={key} direction="row" alignItems="center" columnGap={3}>
                 <Typography variant="bodyMd" fontSize={20}>
                   &#x2022;
                 </Typography>
                 <Stack direction="row" columnGap={2}>
-                  {history.value.map((el: any, key: number) => {
-                    return (
-                      <Stack
-                        key={key}
-                        direction="row"
-                        alignItems="center"
-                        sx={{
-                          padding: '4px 8px',
-                          borderColor: updateColor(el.color, 0.3),
-                          border: '2px solid',
-                          backgroundColor: updateColor(el.color, 0.1),
-                          color: el.color,
-                          fontWeight: '600',
-                          borderRadius: '35px',
-                          width: 'fit-content',
-                          minWidth: '40px',
-                        }}
-                      >
-                        <FiberManualRecord fontSize="small" />
+                  {/* history.value can either be "" (empty state) or an array of multi tags */}
+                  {!Array.isArray(history?.value)
+                    ? history.value
+                    : history.value.map((el: any, key: number) => {
+                        return (
+                          <Stack
+                            key={key}
+                            direction="row"
+                            alignItems="center"
+                            sx={{
+                              padding: '4px 8px',
+                              borderColor: updateColor(el.color, 0.3),
+                              border: '2px solid',
+                              backgroundColor: updateColor(el.color, 0.1),
+                              color: el.color,
+                              fontWeight: '600',
+                              borderRadius: '35px',
+                              width: 'fit-content',
+                              minWidth: '40px',
+                            }}
+                          >
+                            <FiberManualRecord fontSize="small" />
 
-                        <Typography variant="bodySm" fontWeight={500}>
-                          {el.label}
-                        </Typography>
-                      </Stack>
-                    );
-                  })}
+                            <Typography variant="bodySm" fontWeight={500}>
+                              {el.label}
+                            </Typography>
+                          </Stack>
+                        );
+                      })}
                 </Stack>
               </Stack>
             );
           }
+          if (typeof history?.value === 'object') {
+            if ('fullAddress' in history?.value) {
+              return (
+                <Stack key={key} direction="row" alignItems="flex-start" columnGap={3}>
+                  <Typography variant="bodyMd" fontSize={20}>
+                    &#x2022;
+                  </Typography>
+                  <Typography variant="bodySm" key={key}>
+                    {history.value.fullAddress}
+                  </Typography>
+                </Stack>
+              );
+            } else {
+              return <></>;
+            }
+          }
           return (
-            <Stack key={key} direction="row" alignItems="center" columnGap={3}>
+            <Stack key={key} direction="row" alignItems="flex-start" columnGap={3}>
               <Typography variant="bodyMd" fontSize={20}>
                 &#x2022;
               </Typography>
               <Typography variant="bodySm" key={key}>
-                {history.value}
+                {history?.value.slice(0, 700)}
+                {history?.value.length > 700 ? '...' : ''}
               </Typography>
             </Stack>
           );

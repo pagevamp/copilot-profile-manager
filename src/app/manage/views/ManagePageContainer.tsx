@@ -6,6 +6,7 @@ import { StyledTextInput } from '@/components/styled/StyledTextInput';
 import { Box, Stack, Tooltip, Typography, styled } from '@mui/material';
 import { FC, ReactElement, useMemo, useState } from 'react';
 import { EmptyStateFallback } from './EmptyStateFallback';
+import { order } from '@/utils/orderable';
 
 export const ManagePageContainer = ({
   customFieldAccess,
@@ -19,7 +20,7 @@ export const ManagePageContainer = ({
   client: any;
   token: string;
   clientId: string;
-  companyId: string;
+  companyId?: string;
   portalId: string;
 }) => {
   const [_customFieldAccess, setCustomFieldAccess] = useState<any>(customFieldAccess);
@@ -28,7 +29,7 @@ export const ManagePageContainer = ({
 
   const [allowedCustomField, setAllowedCustomField] = useState<any>(null);
 
-  const [customFieldsValue, setCustomFieldsValue] = useState<any>(client.customFields);
+  const [customFieldsValue, setCustomFieldsValue] = useState<any>(client.customFields || {});
 
   const [profileData, setProfileData] = useState<any>({});
 
@@ -43,13 +44,13 @@ export const ManagePageContainer = ({
           return [];
         }
         const customFieldObject = allowedFields.find((el: any) => el.key === key);
-        const selectedValues = customFieldObject.options.filter((el: any) => values.includes(el.key));
+        const selectedValues = customFieldObject?.options.filter((el: any) => values.includes(el.key)) || [];
 
         return selectedValues;
       };
       allowedFields.map((field: any) => {
         profileData[field.key] =
-          field.type === 'multiSelect'
+          field?.type === 'multiSelect'
             ? [...getSelectedValuesForMultiSelect(field.key)]
             : customFieldsValue[field.key] || '';
       });
@@ -85,10 +86,10 @@ export const ManagePageContainer = ({
       method: 'POST',
       body: JSON.stringify({
         token: token,
-        companyId: companyId,
-        clientId: clientId,
-        portalId: portalId,
-        form: form,
+        companyId,
+        clientId,
+        portalId,
+        form,
       }),
     });
 
@@ -100,7 +101,7 @@ export const ManagePageContainer = ({
 
     const updatedClientData = await client.json();
 
-    setCustomFieldsValue(updatedClientData.data.customFields);
+    setCustomFieldsValue(updatedClientData.data?.customFields || {});
 
     setCustomFieldAccess(data);
 
@@ -124,20 +125,27 @@ export const ManagePageContainer = ({
         }}
       >
         {allowedCustomField &&
-          allowedCustomField.map((field: any, key: number) => {
-            if (field.type !== 'multiSelect') {
+          order(allowedCustomField).map((field: any, key: number) => {
+            if (field?.type !== 'multiSelect') {
+              let fieldValue = profileData?.[field.key];
+              if (field?.type === 'address') {
+                fieldValue = fieldValue.fullAddress;
+              }
               return (
                 <InputContainer key={key}>
                   <Typography variant="md">{field.name}</Typography>
                   <ToolTipDecider show={!field.permission.includes('EDIT')}>
                     <StyledTextInput
-                      value={profileData && profileData[field.key]}
+                      value={fieldValue || ''}
                       variant="outlined"
                       padding="8px 12px"
                       disabled={!field.permission.includes('EDIT')}
                       key={key}
                       onChange={(e) => {
                         setProfileData((prev: any) => {
+                          if (field.type === 'address') {
+                            return { ...prev, [field.key]: { fullAddress: e.target.value } };
+                          }
                           return { ...prev, [field.key]: e.target.value };
                         });
                       }}
@@ -147,7 +155,7 @@ export const ManagePageContainer = ({
                 </InputContainer>
               );
             }
-            if (field.type === 'multiSelect') {
+            if (field?.type === 'multiSelect') {
               return (
                 <InputContainer key={key}>
                   <Typography variant="md">{field.name}</Typography>
@@ -157,7 +165,7 @@ export const ManagePageContainer = ({
                         key={key}
                         data={field.options}
                         nameField={(item) => item.label}
-                        value={profileData && profileData[field.key]}
+                        value={profileData?.[field.key]}
                         getSelectedValue={(value) => {
                           setProfileData((prev: any) => {
                             return { ...prev, [field.key]: value };

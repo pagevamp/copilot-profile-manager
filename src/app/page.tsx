@@ -6,26 +6,13 @@ import { apiUrl } from '@/config';
 import { ParsedClientProfileUpdatesResponse } from '@/types/clientProfileUpdates';
 import { CustomFieldAccessResponse } from '@/types/customFieldAccess';
 import { ContextUpdate } from '@/hoc/ContextUpdate';
+import { CopilotAPI } from '@/utils/copilotApiUtils';
+import { z } from 'zod';
+import InvalidToken from '@/components/atoms/InvalidToken';
+import { getPreviewMode } from '@/utils/previewMode';
+import { NoPreviewSupport } from './NoPreviewSupport';
 
 export const revalidate = 0;
-
-async function getClientProfileUpdates({
-  token,
-  portalId,
-}: {
-  token: string;
-  portalId: string;
-}): Promise<ParsedClientProfileUpdatesResponse[]> {
-  const res = await fetch(`${apiUrl}/api/client-profile-updates?token=${token}&portalId=${portalId}`);
-
-  if (!res.ok) {
-    throw new Error('Something went wrong in getClientProfileUpdates');
-  }
-
-  const data = await res.json();
-
-  return data;
-}
 
 async function getCustomFieldAccess({
   token,
@@ -61,20 +48,31 @@ async function getSettings({ token, portalId }: { token: string; portalId: strin
   return data;
 }
 
-export default async function Home({ searchParams }: { searchParams: { token: string; portalId: string } }) {
-  const { token, portalId } = searchParams;
+export default async function Home({ searchParams }: { searchParams: { token: string } }) {
+  const tokenParsed = z.string().safeParse(searchParams.token);
 
-  const clientProfileUpdates = await getClientProfileUpdates({ token, portalId });
-  const customFieldAccess = await getCustomFieldAccess({ token, portalId });
-  const settings = await getSettings({ token, portalId });
+  if (!tokenParsed.success) {
+    return <InvalidToken />;
+  }
+
+  const token = tokenParsed.data;
+  const copilotClient = new CopilotAPI(token);
+
+  const workspace = await copilotClient.getWorkspace();
+  const { id: portalId } = workspace;
+
+  const [customFieldAccess, settings] = await Promise.all([
+    getCustomFieldAccess({ token, portalId }),
+    getSettings({ token, portalId }),
+  ]);
 
   return (
     <ContextUpdate
-      clientProfileUpdates={clientProfileUpdates}
-      settings={settings.profileLinks}
+      settings={settings?.profileLinks || []}
       access={customFieldAccess}
       token={token}
       portalId={portalId}
+      workspace={workspace}
     >
       <Stack direction="row">
         <MainSection />

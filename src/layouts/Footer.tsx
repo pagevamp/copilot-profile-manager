@@ -2,7 +2,7 @@
 
 import { FooterSave } from '@/components/footerSave/FooterSave';
 import { useAppState } from '@/hooks/useAppState';
-import { arraysHaveSameElements } from '@/utils/arrayHaveSameElements';
+import { arraysHaveSameElements } from '@/utils/array';
 import { useState } from 'react';
 
 export const Footer = () => {
@@ -44,8 +44,8 @@ export const Footer = () => {
     const customFieldAccess = await customFieldAccessRes.json();
     appState?.setAppState((prev) => ({
       ...prev,
-      settings: settings.data.profileLinks,
-      mutableSettings: settings.data.profileLinks,
+      settings: settings?.data?.profileLinks || [],
+      mutableSettings: settings?.data?.profileLinks || [],
     }));
     appState?.setAppState((prev) => ({
       ...prev,

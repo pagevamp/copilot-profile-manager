@@ -1,29 +1,34 @@
 'use client';
 
+import { WorkspaceResponse } from '@/types/common';
 import { FC, ReactNode, useState, createContext, Dispatch, SetStateAction } from 'react';
 
 export interface IAppState {
   showSidebar: boolean;
   searchKeyword: string;
   clientProfileUpdates: any[];
+  isClientProfileUpdatesLoading: boolean;
   customFieldAccess: any; //readonly
   mutableCustomFieldAccess: any;
   settings: any; //readonly
   mutableSettings: any;
   token: string;
   portalId: string;
+  workspace?: WorkspaceResponse;
 }
 
 export interface IAppContext {
   showSidebar: boolean;
   searchKeyword: string;
   clientProfileUpdates: any[];
+  isClientProfileUpdatesLoading: boolean;
   customFieldAccess: any; //readonly
   mutableCustomFieldAccess: any;
   settings: any; //readonly
   mutableSettings: any;
   token: string;
   portalId: string;
+  workspace?: WorkspaceResponse;
   setAppState: Dispatch<SetStateAction<IAppState>>;
 }
 
@@ -38,12 +43,14 @@ export const AppContextProvider: FC<IAppCoreProvider> = ({ children }) => {
     showSidebar: false,
     searchKeyword: '',
     clientProfileUpdates: [],
+    isClientProfileUpdatesLoading: true,
     customFieldAccess: [],
     mutableCustomFieldAccess: [],
     settings: [],
     mutableSettings: [],
     token: '',
     portalId: '',
+    workspace: { id: '' },
   });
 
   return (
@@ -52,12 +59,14 @@ export const AppContextProvider: FC<IAppCoreProvider> = ({ children }) => {
         showSidebar: state.showSidebar,
         searchKeyword: state.searchKeyword,
         clientProfileUpdates: state.clientProfileUpdates,
+        isClientProfileUpdatesLoading: state.isClientProfileUpdatesLoading,
         customFieldAccess: state.customFieldAccess,
         mutableCustomFieldAccess: state.mutableCustomFieldAccess,
         settings: state.settings,
         mutableSettings: state.mutableSettings,
         token: state.token,
         portalId: state.portalId,
+        workspace: state.workspace,
         setAppState: setState,
       }}
     >

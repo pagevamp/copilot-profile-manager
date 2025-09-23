@@ -5,7 +5,7 @@ import { handleError, respondError } from '@/utils/common';
 import { ClientProfileUpdatesService } from '@/app/api/client-profile-updates/services/clientProfileUpdates.service';
 import { ClientResponse, CompanyResponse } from '@/types/common';
 import { z } from 'zod';
-import { createLookup, getObjectDifference, getSelectedOptions } from '@/lib/helper';
+import { createLookup, createMapLookup, getObjectDifference, getSelectedOptions } from '@/lib/helper';
 
 export async function POST(request: NextRequest) {
   const data = await request.json();
@@ -17,24 +17,89 @@ export async function POST(request: NextRequest) {
     //todo: check access
     const copilotClient = new CopilotAPI(clientProfileUpdateRequest.data.token);
     const client: ClientResponse = await copilotClient.getClient(clientProfileUpdateRequest.data.clientId);
+
+    for (const key of Object.keys(clientProfileUpdateRequest.data.form)) {
+      // Yes, this code sucks. No, I don't have an option right now
+      // TODO: Cleanup once we support better fields for address
+      const data = clientProfileUpdateRequest?.data?.form?.[key];
+      const addressableData = data as { fullAddress: string };
+      if (addressableData?.fullAddress) {
+        clientProfileUpdateRequest.data.form[key] = addressableData.fullAddress;
+      }
+    }
+
     const clientUpdateResponse = await copilotClient.updateClient(clientProfileUpdateRequest.data.clientId, {
+      // @ts-expect-error temporary support for address type
       customFields: clientProfileUpdateRequest.data.form,
     });
-    const changedFields = getObjectDifference(clientUpdateResponse.customFields ?? {}, client.customFields ?? {});
+    // NOTE: If you pass empty string as value to a custom field, that key will be deleted from the copilot api
+    // (Probably because it's built in Go and Go does the weird zero value cast thing)
+    // So sending an empty "" is the same as nil
+    clientUpdateResponse.customFields = { ...clientProfileUpdateRequest.data.form, ...clientUpdateResponse.customFields };
+
+    const changedFields = getObjectDifference(
+      (clientUpdateResponse.customFields ?? {}) as Record<string, any>,
+      (client.customFields ?? {}) as Record<string, any>,
+    );
     if (Object.keys(changedFields).length === 0) {
-      return NextResponse.json({});
+      return NextResponse.json({ message: 'No changed fields detected' });
     }
 
     const service = new ClientProfileUpdatesService();
+
+    console.log(`Processing profile update for client: ${client}`);
+
+    // First, check if the copilot's custom fields and our recent history are in sync
+    for (const key of Object.keys(changedFields)) {
+      const updateHistory = await new ClientProfileUpdatesService().getUpdateHistory(key, client.id, new Date());
+      console.log('Processing updateHistory:', updateHistory);
+      const lastHistory = updateHistory?.[0]?.changedFields?.[key];
+      console.log('Last history:', lastHistory);
+
+      const areHistoriesEmpty =
+        // Case where both have empty values. Make sure to strict check so we don't consider 0 input as empty history
+        (lastHistory === undefined || lastHistory === null || lastHistory === '') &&
+        client.customFields?.[key] === undefined;
+      if (areHistoriesEmpty) continue;
+
+      if (client.customFields?.[key] !== lastHistory) {
+        // Account for address being object type
+        let isAddressSame = false;
+        const addressableCustomField = client.customFields?.[key] as { fullAddress: string };
+        const addressableLastHistory = lastHistory as { fullAddress: string };
+        if (
+          addressableCustomField?.fullAddress &&
+          addressableLastHistory.fullAddress &&
+          addressableCustomField.fullAddress === addressableLastHistory.fullAddress
+        ) {
+          isAddressSame = true;
+        }
+
+        // If not, fix it.
+        !isAddressSame &&
+          (await service.save({
+            clientId: clientProfileUpdateRequest.data.clientId,
+            companyId: clientProfileUpdateRequest.data.companyId,
+            portalId: clientProfileUpdateRequest.data.portalId,
+            customFields: { ...(clientUpdateResponse.customFields ?? {}), [key]: client.customFields?.[key] } as Record<
+              string,
+              any
+            >,
+            // @ts-expect-error inject key
+            changedFields: { [key]: client.customFields?.[key] },
+            wasUpdatedByIU: true,
+          }));
+      }
+    }
     await service.save({
       clientId: clientProfileUpdateRequest.data.clientId,
       companyId: clientProfileUpdateRequest.data.companyId,
       portalId: clientProfileUpdateRequest.data.portalId,
-      customFields: clientUpdateResponse.customFields ?? {},
+      customFields: (clientUpdateResponse.customFields ?? {}) as Record<string, any>,
       changedFields,
     });
 
-    return NextResponse.json({});
+    return NextResponse.json({ message: 'Saved client profile updates along with changed fields' });
   } catch (error) {
     return handleError(error);
   }
@@ -54,8 +119,7 @@ export async function GET(request: NextRequest) {
   try {
     const copilotClient = new CopilotAPI(z.string().parse(token));
 
-    const [currentUser, clients, companies, portalCustomFields] = await Promise.all([
-      copilotClient.me(),
+    const [clients, companies, portalCustomFields] = await Promise.all([
       copilotClient.getClients(),
       copilotClient.getCompanies(),
       copilotClient.getCustomFields(),
@@ -64,22 +128,24 @@ export async function GET(request: NextRequest) {
     const clientProfileUpdates = await new ClientProfileUpdatesService().findMany(portalId, []);
 
     const clientLookup = createLookup(clients.data, 'id');
-    const companyLookup = createLookup(companies.data, 'id');
+    const companyLookup = createMapLookup(companies.data, 'id');
 
     const parsedClientProfileUpdates: ParsedClientProfileUpdatesResponse[] = clientProfileUpdates.map((update) => {
       const client = clientLookup[update.clientId];
-      const company = companyLookup[update.companyId];
+      const company = companyLookup.get(update.companyId);
 
       let parsedClientProfileUpdate: ParsedClientProfileUpdatesResponse = {
-        id: update.id,
-        client: getClientDetails(client),
-        company: getCompanyDetails(company),
+        id: update?.id,
+        client: client ? getClientDetails(client) : undefined,
+        company: company ? getCompanyDetails(company) : undefined,
         lastUpdated: update.createdAt,
       };
 
       portalCustomFields.data?.forEach((portalCustomField) => {
+        if (!portalCustomField) return;
+
         const value = update.customFields[portalCustomField.key] ?? null;
-        const options = getSelectedOptions(portalCustomField, value);
+        const options = getSelectedOptions(portalCustomField, value || '');
 
         // @ts-ignore
         parsedClientProfileUpdate[portalCustomField.name] = {
@@ -87,14 +153,16 @@ export async function GET(request: NextRequest) {
           type: portalCustomField.type,
           key: portalCustomField.key,
           value: options.length > 0 ? options : value,
-          isChanged: !!update.changedFields[portalCustomField.key],
+          isChanged: update.changedFields[portalCustomField.key] === '' || !!update.changedFields[portalCustomField.key],
         };
       });
 
       return parsedClientProfileUpdate;
     });
-
-    return NextResponse.json(parsedClientProfileUpdates);
+    // If any client is deleted in Copilot, we can't fetch the client data for it.
+    // Filter them out of the array to only show active client profile updates
+    const activeClientProfileUpdates = parsedClientProfileUpdates.filter((profile) => !!profile.client);
+    return NextResponse.json(activeClientProfileUpdates);
   } catch (error) {
     return handleError(error);
   }
@@ -102,17 +170,18 @@ export async function GET(request: NextRequest) {
 
 function getClientDetails(client: ClientResponse) {
   return {
-    id: client.id,
-    name: `${client.givenName} ${client.familyName}`,
-    email: client.email,
-    avatarImageUrl: client.avatarImageUrl,
+    id: client?.id,
+    name: `${client?.givenName} ${client?.familyName}`,
+    email: client?.email,
+    avatarImageUrl: client?.avatarImageUrl,
   };
 }
 
 function getCompanyDetails(company: CompanyResponse) {
   return {
-    id: company.id,
-    name: company.name,
-    iconImageUrl: company.iconImageUrl,
+    id: company?.id,
+    name: company?.name,
+    iconImageUrl: company?.iconImageUrl,
+    fallbackColor: company?.fallbackColor,
   };
 }

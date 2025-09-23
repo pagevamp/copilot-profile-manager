@@ -1,10 +1,15 @@
-import { Box, Stack, Typography } from '@mui/material';
-import { ManagePageContainer } from './views/ManagePageContainer';
-import { SimpleButton } from '@/components/styled/SimpleButton';
+import { NoPreviewSupport } from '@/app/NoPreviewSupport';
+import InvalidToken from '@/components/atoms/InvalidToken';
+import RedirectButton from '@/components/atoms/RedirectButton';
 import { apiUrl } from '@/config';
-import { CustomFieldAccessResponse } from '@/types/customFieldAccess';
-import { Settings } from '@mui/icons-material';
+import { PortalRoutes } from '@/types/copilotPortal';
+import { CustomFieldAccessResponse, ModifiedPermissionAccessField } from '@/types/customFieldAccess';
 import { ProfileLinks } from '@/types/settings';
+import { CopilotAPI } from '@/utils/copilotApiUtils';
+import { getPreviewMode } from '@/utils/previewMode';
+import { Box, Stack, Typography } from '@mui/material';
+import { z } from 'zod';
+import { ManagePageContainer } from './views/ManagePageContainer';
 
 export const revalidate = 0;
 
@@ -47,17 +52,31 @@ async function getClient(clientId: string, token: string) {
   return data;
 }
 
-export default async function ManagePage({ searchParams }: { searchParams: { token: string; portalId: string } }) {
-  const { token, portalId } = searchParams;
+export default async function ManagePage({ searchParams }: { searchParams: { token: string } }) {
+  const tokenParsed = z.string().safeParse(searchParams.token);
+  if (!tokenParsed.success) {
+    return <InvalidToken />;
+  }
 
-  const settings = await getSettings({ token, portalId }).then((s) => s.profileLinks);
-  const customFieldAccess = await getCustomFieldAccess({ token, portalId });
-  // static for now, will be dynamic later after some API decisions are made
-  const clientId = 'a583a0d0-de70-4d14-8bb1-0aacf7424e2c';
-  const companyId = '52eb75a9-2790-4e37-aa7a-c13f7bc3aa91';
-  // const clientId = '2b37da9b-73b9-4c28-b7ac-144cf39cb13b';
-  // const companyId = 'b5b3883c-f3e7-40e2-98e8-4f4b195ba98e';
-  const client = await getClient(clientId, token);
+  const token = tokenParsed.data;
+
+  const copilotClient = new CopilotAPI(token);
+
+  const tokenPayload = await copilotClient.getTokenPayload();
+  if (getPreviewMode(tokenPayload)) {
+    return <NoPreviewSupport />;
+  }
+
+  const { id: portalId } = await copilotClient.getWorkspace();
+  const { clientId, companyId } = await copilotClient.getClientTokenPayload();
+  const [settings, customFieldAccess, client] = await Promise.all([
+    getSettings({ token, portalId }).then((s) => s?.profileLinks || []),
+    getCustomFieldAccess({ token, portalId }),
+    getClient(clientId, token),
+  ]);
+  const isAccessProvided = customFieldAccess.some(
+    (field) => (field as unknown as ModifiedPermissionAccessField).permission.length > 0,
+  );
 
   return (
     <Box
@@ -65,8 +84,7 @@ export default async function ManagePage({ searchParams }: { searchParams: { tok
         padding: { xs: '32px 16px', md: '90px 236px' },
       }}
     >
-      <Typography variant="xl">Manage your profile</Typography>
-
+      {isAccessProvided ? <Typography variant="xl">Manage your profile</Typography> : <></>}
       <ManagePageContainer
         customFieldAccess={customFieldAccess}
         client={client}
@@ -82,14 +100,10 @@ export default async function ManagePage({ searchParams }: { searchParams: { tok
         )}
         <Stack direction="row" columnGap={4}>
           {settings && settings.includes(ProfileLinks.PaymentMethod) && (
-            <SimpleButton>
-              <Typography variant="md">Set a payment method</Typography>
-            </SimpleButton>
+            <RedirectButton route={PortalRoutes.Billing}>Set a payment method</RedirectButton>
           )}
           {settings && settings.includes(ProfileLinks.ProfileSetting) && (
-            <SimpleButton>
-              <Typography variant="md">Go to account settings</Typography>
-            </SimpleButton>
+            <RedirectButton route={PortalRoutes.Profile}>Go to account settings</RedirectButton>
           )}
         </Stack>
       </Stack>
